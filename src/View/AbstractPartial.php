@@ -5,13 +5,15 @@
 
 namespace Frootbox\MVC\View;
 
-abstract class AbstractPartial implements \Frootbox\MVC\View\PartialInterface
+use Frootbox\Exceptions;
+
+abstract class AbstractPartial implements PartialInterface
 {
     /**
-     * @param $payload
+     * @param array $payload
      */
     public function __construct(
-        protected $payload = []
+        protected array $payload = []
     )
     { }
     
@@ -21,6 +23,17 @@ abstract class AbstractPartial implements \Frootbox\MVC\View\PartialInterface
     public function __toString(): string
     {
         return get_class($this);
+    }
+
+    /**
+     * @param string $parameterName
+     * @param mixed $default
+     * @return mixed
+     * @throws Exceptions\InputMissing
+     */
+    public function getParameterWithDefault(string $parameterName, mixed $default): mixed
+    {
+        return $this->hasParameter($parameterName) ? $this->requireParameter($parameterName) : $default;
     }
 
     /**
@@ -35,12 +48,12 @@ abstract class AbstractPartial implements \Frootbox\MVC\View\PartialInterface
     /**
      * @param string $parameterName
      * @return mixed
-     * @throws \Frootbox\Exceptions\InputMissing
+     * @throws Exceptions\InputMissing
      */
     protected function requireParameter(string $parameterName): mixed
     {
         if (!isset($this->payload[$parameterName])) {
-            throw new \Frootbox\Exceptions\InputMissing(sprintf('Der Parameter <b>%s</b> fehlt.', $parameterName));
+            throw new Exceptions\InputMissing(sprintf('Der Parameter <b>%s</b> fehlt.', $parameterName));
         }
 
         return $this->payload[$parameterName];
