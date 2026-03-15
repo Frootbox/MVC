@@ -24,6 +24,7 @@ class Dispatcher
         protected ?string $cachepath = null,
         protected ?string $baseDir = null,
         protected ?\Frootbox\MVC\Controller\Interface\PermissionValidatorInterface $permissionValidator = null,
+        protected ?array $argumentResolvers = null,
     )
     {
         if (!empty($options['namespace'])) {
@@ -480,6 +481,43 @@ class Dispatcher
             if (!preg_match('#' . $controllerCache['userlevel'] . '#', $user->getAccess())) {
                 throw new \Frootbox\Exceptions\AccessDenied();
             }
+        }
+
+        $reflection = new \ReflectionMethod($controller, $action . 'Action');
+
+        $args = [];
+
+        foreach ($reflection->getParameters() as $parameter) {
+
+            foreach ($this->argumentResolvers as $resolver) {
+
+                if ($resolver->supports($parameter)) {
+
+                    $args[] = $resolver->resolve(
+                        $parameter,
+                        $this->container
+                    );
+                    continue 2;
+                }
+            }
+
+            /*
+            // Fallback: Dependency Injection
+            $type = $parameter->getType()?->getName();
+
+            if ($type && $container->has($type)) {
+                $args[] = $container->get($type);
+                continue;
+            }
+            */
+
+            throw new \RuntimeException(
+                "Unable to resolve controller parameter \${$parameter->getName()}"
+            );
+        }
+
+        foreach ($args as $arg) {
+            $this->container->set(get_class($arg), $arg);
         }
 
         return $controller;

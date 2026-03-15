@@ -10,6 +10,7 @@ abstract class AbstractController
     protected ?\DI\Container $container = null;
     protected ?string $action = null;
     protected ?string $overrideViewFile = null;
+    protected ?array $argumentResolvers = null;
 
     /**
      * @return ResponseInterface
@@ -210,6 +211,15 @@ abstract class AbstractController
     public function setAction(string $action): void
     {
         $this->action = $action;        
+    }
+
+    /**
+     * @param array|null $argumentResolvers
+     * @return void
+     */
+    public function setArgumentResolvers(?array $argumentResolvers): void
+    {
+        $this->argumentResolvers = $argumentResolvers;
     }
 
     /**
