@@ -501,7 +501,8 @@ class Dispatcher
                 }
             }
 
-            /*
+            /* TODO: Move complete resolving here
+             * 
             // Fallback: Dependency Injection
             $type = $parameter->getType()?->getName();
 
@@ -509,11 +510,9 @@ class Dispatcher
                 $args[] = $container->get($type);
                 continue;
             }
+            
+            // throw new \RuntimeException("Unable to resolve controller parameter \${$parameter->getName()}");
             */
-
-            throw new \RuntimeException(
-                "Unable to resolve controller parameter \${$parameter->getName()}"
-            );
         }
 
         foreach ($args as $arg) {
