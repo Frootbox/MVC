@@ -16,9 +16,11 @@ class FromPost
 {
     /**
      * @param string|null $parameter
+     * @param bool $required
      */
     public function __construct(
-        public ?string $parameter = null
+        public ?string $parameter = null,
+        public bool $required = true,
     )
     { }
 }

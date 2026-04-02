@@ -37,8 +37,51 @@ abstract class AbstractController
         $view->assign('configuration', $configuration);
         $view->assign('Configuration', $configuration);
 
+        // Build arguments
+        $reflection = new \ReflectionMethod($this, $action);
+
+        $args = [];
+
+        foreach ($reflection->getParameters() as $parameter) {
+
+            foreach ($this->argumentResolvers as $resolver) {
+
+                if ($resolver->supports($parameter)) {
+
+                    $args[] = $resolver->resolve(
+                        $parameter,
+                        $this->container
+                    );
+                    continue 2;
+                }
+            }
+
+            // Fallback: Dependency Injection
+            $type = $parameter->getType()?->getName();
+
+            if ($type && $this->container->has($type)) {
+                $args[] = $this->container->get($type);
+                continue;
+            }
+
+            throw new \RuntimeException("Unable to resolve controller parameter \${$parameter->getName()}");
+        }
+
+        /*
+        foreach ($args as $arg) {
+
+            if (!is_object($arg)) {
+                continue;
+            }
+
+            $this->container->set(get_class($arg), $arg);
+        }
+        */
+
+
         // Perform controller action
-        $response = $this->container->call([ $this, $action ]);
+        // $response = $this->container->call([ $this, $action ]);
+        $response = $this->{$action}(...$args);
 
         if ($response instanceof \Frootbox\MVC\Response\Redirect) {
 

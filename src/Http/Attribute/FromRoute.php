@@ -18,7 +18,8 @@ class FromRoute
      * @param string|null $parameter
      */
     public function __construct(
-        public ?string $parameter = null
+        public ?string $parameter = null,
+        public bool $required = true,
     )
     { }
 }

@@ -483,42 +483,9 @@ class Dispatcher
             }
         }
 
-        $reflection = new \ReflectionMethod($controller, $action . 'Action');
-
-        $args = [];
-
-        foreach ($reflection->getParameters() as $parameter) {
-
-            foreach ($this->argumentResolvers as $resolver) {
-
-                if ($resolver->supports($parameter)) {
-
-                    $args[] = $resolver->resolve(
-                        $parameter,
-                        $this->container
-                    );
-                    continue 2;
-                }
-            }
-
-            /* TODO: Move complete resolving here
-             * 
-            // Fallback: Dependency Injection
-            $type = $parameter->getType()?->getName();
-
-            if ($type && $container->has($type)) {
-                $args[] = $container->get($type);
-                continue;
-            }
-            
-            // throw new \RuntimeException("Unable to resolve controller parameter \${$parameter->getName()}");
-            */
-        }
-
-        foreach ($args as $arg) {
-            $this->container->set(get_class($arg), $arg);
-        }
-
+        // Hand over argument resolvers
+        $controller->setArgumentResolvers($this->argumentResolvers);
+        
         return $controller;
     }
 }
