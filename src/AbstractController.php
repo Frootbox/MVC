@@ -44,15 +44,18 @@ abstract class AbstractController
 
         foreach ($reflection->getParameters() as $parameter) {
 
-            foreach ($this->argumentResolvers as $resolver) {
+            if (is_array($this->argumentResolvers)) {
 
-                if ($resolver->supports($parameter)) {
+                foreach ($this->argumentResolvers as $resolver) {
 
-                    $args[] = $resolver->resolve(
-                        $parameter,
-                        $this->container
-                    );
-                    continue 2;
+                    if ($resolver->supports($parameter)) {
+
+                        $args[] = $resolver->resolve(
+                            $parameter,
+                            $this->container
+                        );
+                        continue 2;
+                    }
                 }
             }
 

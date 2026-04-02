@@ -470,6 +470,9 @@ class Dispatcher
                 $controller->setContainer($this->container);
                 $controller->setAction('login');
 
+                // Hand over argument resolvers
+                $controller->setArgumentResolvers($this->argumentResolvers);
+                
                 return $controller;
             }
         }
