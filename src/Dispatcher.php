@@ -461,14 +461,18 @@ class Dispatcher
                     throw new \Frootbox\Exceptions\AccessDenied();
                 }
 
-                $controllerClass = '\\' . $this->namespace . '\\Controller\\Session\\Controller';
+                $loginController = !empty($this->options['loginController']) ? $this->options['loginController'] : 'Session';
+                $loginController = str_replace('/', '\\', trim($loginController, '\\/'));
+                $loginAction = !empty($this->options['loginAction']) ? $this->options['loginAction'] : 'login';
+
+                $controllerClass = '\\' . $this->namespace . '\\Controller\\' . $loginController . '\\Controller';
 
                 $get->set('originalRequest', ORIGINAL_REQUEST);
 
                 // Build controller
                 $controller = new $controllerClass;
                 $controller->setContainer($this->container);
-                $controller->setAction('login');
+                $controller->setAction($loginAction);
 
                 // Hand over argument resolvers
                 $controller->setArgumentResolvers($this->argumentResolvers);
