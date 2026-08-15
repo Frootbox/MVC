@@ -8,6 +8,39 @@ namespace Frootbox\MVC;
 class Dispatcher
 {
     /**
+     * Atomically replace a cache file so readers never observe a partially
+     * written PHP file.
+     */
+    protected function writeCacheFile(string $path, string $source): void
+    {
+        $directory = dirname($path);
+        $temporaryPath = tempnam($directory, basename($path) . '.');
+
+        if ($temporaryPath === false) {
+            throw new \RuntimeException('Unable to create temporary cache file in ' . $directory);
+        }
+
+        try {
+            $bytesWritten = file_put_contents($temporaryPath, $source, LOCK_EX);
+
+            if ($bytesWritten !== strlen($source)) {
+                throw new \RuntimeException('Unable to write cache file ' . $path);
+            }
+
+            chmod($temporaryPath, 0666 & ~umask());
+
+            if (!rename($temporaryPath, $path)) {
+                throw new \RuntimeException('Unable to replace cache file ' . $path);
+            }
+        }
+        finally {
+            if (file_exists($temporaryPath)) {
+                unlink($temporaryPath);
+            }
+        }
+    }
+
+    /**
      * @param \DI\Container $container
      * @param array|null $options
      * @param array|null $routes
@@ -165,7 +198,7 @@ class Dispatcher
         // Write cache file
         $source = "<?php\n/**\n * @generated\n */\n\nreturn " . var_export($config, true) . ";\n";
         $path = $cacheFilePath . 'controller.php';
-        file_put_contents($path, $source);
+        $this->writeCacheFile($path, $source);
     }
 
     /**
@@ -184,7 +217,7 @@ class Dispatcher
                 umask($oldumask);
             }
 
-            file_put_contents($path, '<?php return [];');
+            $this->writeCacheFile($path, '<?php return [];');
         }
 
         $config = require $path;
@@ -234,7 +267,7 @@ class Dispatcher
 
             $source = "<?php\n/**\n * @generated\n */\n\nreturn " . var_export($config, true) . ";\n";
 
-            file_put_contents($path, $source);
+            $this->writeCacheFile($path, $source);
         }
 
         return $config[$key];
