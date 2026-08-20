@@ -18,6 +18,7 @@ class Item
      * @param bool $isModal
      * @param array|null $subItems
      * @param Item|null $subAction
+     * @param array|null $excludedPaths
      */
     public function __construct(
         protected string $title,
@@ -30,6 +31,7 @@ class Item
         protected bool $isModal = false,
         protected ?array $subItems = null,
         protected ?Item $subAction = null,
+        protected ?array $excludedPaths = null,
     )
     { }
 
@@ -119,11 +121,17 @@ class Item
      */
     public function isActive(): bool
     {
+        $staticRequest = explode('?', ORIGINAL_REQUEST)[0];
+
+        foreach ($this->excludedPaths ?? [] as $path) {
+            if ($this->pathMatchesCurrentRequest($path, $staticRequest)) {
+                return false;
+            }
+        }
+
         if (ORIGINAL_REQUEST == $this->getUrl()) {
             return true;
         }
-
-        $staticRequest = explode('?', ORIGINAL_REQUEST)[0];
 
         if ($staticRequest == $this->getUrl()) {
             return true;
@@ -144,36 +152,29 @@ class Item
         }
 
         foreach ($this->paths as $path) {
-
-            if (ORIGINAL_ROUTE == $path) {
+            if ($this->pathMatchesCurrentRequest($path, $staticRequest)) {
                 return true;
-            }
-
-            if (ORIGINAL_REQUEST == $path) {
-                return true;
-            }
-
-            if ($staticRequest == $path) {
-                return true;
-            }
-
-            // Check item path for wildcard
-            $regex = null;
-
-            if (preg_match('#[\?\!\$]+#', $path, $match)) {
-                $regex = $path;
-            }
-            elseif (strpos($path,'*') !== false) {
-                $regex = str_replace('*', '(.*?)', $path);
-            }
-
-            if ($regex) {
-                if (preg_match('#' . $regex . '#', $staticRequest)) {
-                    return true;
-                }
             }
         }
 
         return false;
+    }
+
+    private function pathMatchesCurrentRequest(string $path, string $staticRequest): bool
+    {
+        if (ORIGINAL_ROUTE == $path || ORIGINAL_REQUEST == $path || $staticRequest == $path) {
+            return true;
+        }
+
+        $regex = null;
+
+        if (preg_match('#[\?\!\$]+#', $path)) {
+            $regex = $path;
+        }
+        elseif (str_contains($path, '*')) {
+            $regex = str_replace('*', '(.*?)', $path);
+        }
+
+        return $regex !== null && preg_match('#' . $regex . '#', $staticRequest) === 1;
     }
 }

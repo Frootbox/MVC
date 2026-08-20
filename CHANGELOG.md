@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `excludedPaths` to menu items to exclude routes from active-state matching.
+
 ## [0.6.5] - 2023-12-26
 
 ### Fixed
