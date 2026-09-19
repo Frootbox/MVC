@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added `excludedPaths` to menu items to exclude routes from active-state matching.
+- Added support for rendering convention-based Twig partials without a PHP partial class.
 
 ## [0.6.5] - 2023-12-26
 

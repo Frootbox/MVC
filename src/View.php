@@ -99,7 +99,16 @@ class View
             $partialClass = '\\' . implode('\\', $segments) . '\\' . $partialName . '\\Partial';
 
             if (!class_exists($partialClass)) {
-                throw new \Frootbox\MVC\Exception\ClassNotFound\PartialClass($partialClass);
+                $partialPath = $this->resolvePartialPath($partialClass);
+
+                if ($partialPath === null) {
+                    throw new \Frootbox\MVC\Exception\ClassNotFound\PartialClass($partialClass);
+                }
+
+                return new \Frootbox\MVC\View\TemplatePartial(
+                    path: $partialPath,
+                    payload: $payload,
+                );
             }
         }
 
@@ -112,6 +121,38 @@ class View
         }
 
         return $partial;
+    }
+
+    private function resolvePartialPath(string $partialClass): ?string
+    {
+        $partialClass = ltrim($partialClass, '\\');
+        $partialNamespace = substr($partialClass, 0, -strlen('\\Partial'));
+
+        foreach (spl_autoload_functions() as $autoloadFunction) {
+            if (!is_array($autoloadFunction) || !method_exists($autoloadFunction[0], 'getPrefixesPsr4')) {
+                continue;
+            }
+
+            foreach ($autoloadFunction[0]->getPrefixesPsr4() as $prefix => $directories) {
+                if (!str_starts_with($partialNamespace, $prefix)) {
+                    continue;
+                }
+
+                $relativePath = str_replace('\\', DIRECTORY_SEPARATOR, substr($partialNamespace, strlen($prefix)));
+
+                foreach ($directories as $directory) {
+                    $partialPath = rtrim($directory, DIRECTORY_SEPARATOR)
+                        . DIRECTORY_SEPARATOR . $relativePath . DIRECTORY_SEPARATOR;
+                    $viewFile = $partialPath . 'resources/private/views/Partial.html.twig';
+
+                    if (is_file($viewFile)) {
+                        return $partialPath;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
