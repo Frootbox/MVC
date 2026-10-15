@@ -5,7 +5,7 @@
 
 namespace Frootbox\MVC\View\Menu;
 
-class Item
+class Item implements ItemInterface
 {
     /**
      * @param string $title

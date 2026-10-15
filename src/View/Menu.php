@@ -22,4 +22,9 @@ class Menu
     {
         return $this->sections;
     }
+
+    public function getBadge(?Menu\BadgeCounter $counter = null): int
+    {
+        return ($counter ?? new Menu\BadgeCounter())->count($this);
+    }
 }

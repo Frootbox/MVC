@@ -12,6 +12,16 @@ abstract class AbstractController
     protected ?string $overrideViewFile = null;
     protected ?array $argumentResolvers = null;
 
+    public function getMenuForAction(): ?View\Menu
+    {
+        return null;
+    }
+
+    public function getMenuBadge(?View\Menu\BadgeCounter $counter = null): int
+    {
+        return $this->getMenuForAction()?->getBadge($counter) ?? 0;
+    }
+
     /**
      * @return ResponseInterface
      * @throws \DI\DependencyException

@@ -26,3 +26,39 @@ $dispatcher = new \Frootbox\MVC\Dispatcher(
 | `loginAction` | `login` | Action used for unauthenticated requests to private actions. |
 
 If `loginController` or `loginAction` is omitted or empty, the dispatcher retains its existing `Session/login` behavior. Requests accepting `application/json` are not dispatched to this target and still result in an access-denied exception.
+
+## Aggregated menu badges
+
+Controllers may return a `Frootbox\MVC\View\Menu` from `getMenuForAction()`.
+Application menu classes can extend this class. Sections can be arrays with an
+`items` key or `Frootbox\MVC\View\Menu\Section` instances. Existing menu item
+adapters can implement `Menu\ItemInterface`.
+
+`Menu::getBadge()` and `AbstractController::getMenuBadge()` sum badges across
+sections and nested items. To include linked module menus, supply a counter with
+an application-owned menu resolver:
+
+```php
+$counter = new \Frootbox\MVC\View\Menu\BadgeCounter(
+    resolveMenu: fn (string $uri): ?\Frootbox\MVC\View\Menu => $menus->resolve($uri),
+    baseUrl: 'https://app.example/',
+);
+
+$moduleBadge = $counter->countForUri('Calendar');
+$itemBadge = $counter->countForItem($item);
+$totalBadge = $controller->getMenuBadge($counter);
+```
+
+The resolver should only build menus for supported navigation destinations,
+with the current user's context; it must never execute controller actions.
+External links, modal actions and confirmation actions are not followed.
+Internal `Module` and `Module/index` links identify the same counter. Repeated
+links and cycles do not multiply counts. An explicit badge, including zero,
+is authoritative for its item, so its children are not counted again.
+
+Create a new counter for each rendering/request. Resolved menus are cached for
+that counter's lifetime, while each displayed parent gets its own aggregation.
+Zero totals should be hidden by the application's menu template.
+
+The regression tests in `tests/MenuBadgeCounterTest.php` can be run with PHPUnit
+12 and a Composer autoloader containing this package.

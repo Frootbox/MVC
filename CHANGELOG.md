@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added menu badge aggregation via `Menu::getBadge()`, `AbstractController::getMenuBadge()` and `Menu\BadgeCounter`, including nested menus, duplicate counters and cycle protection.
+- Added shared `Menu\Section` and `Menu\ItemInterface` types for application menu adapters.
+
 - Added `excludedPaths` to menu items to exclude routes from active-state matching.
 - Added support for rendering convention-based Twig partials without a PHP partial class.
 
