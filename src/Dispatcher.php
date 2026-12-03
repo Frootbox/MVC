@@ -94,28 +94,65 @@ class Dispatcher
      */
     protected function buildControllerCache(): void
     {
+        $this->loadControllerCache(force: true);
+    }
+
+    /** Read a complete shared snapshot; only one request rebuilds a cold/stale cache. */
+    private function loadControllerCache(?AbstractController $controller = null, bool $force = false): void
+    {
         $directory = $this->cachepath . 'system/';
+        $path = $directory . 'controller.php';
+        $key = hash('sha256', 'mvc-controller-cache-v2|' . CORE_DIR . '|' . $this->namespace
+            . '|' . (string) ($this->options['controllerCacheVersion'] ?? ''));
+        $ttl = max(1, (int) ($this->options['controllerCacheTtl'] ?? 300));
+        $isFresh = static function (?array $config) use ($key, $ttl, $controller): bool {
+            $metadata = $config['__mvc_cache'] ?? [];
+            if (($metadata['key'] ?? null) !== $key || ($metadata['builtAt'] ?? 0) <= time() - $ttl) {
+                return false;
+            }
+            if ($controller !== null) {
+                $entry = $config[get_class($controller)] ?? null;
+                $file = $controller->getPath() . 'Controller.php';
+                clearstatcache(true, $file);
+                if ($entry === null || !is_file($file) || filemtime($file) !== ($entry['timestamp'] ?? null)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!$force && $isFresh($this->controllerCache)) {
+            return;
+        }
+        $read = static function () use ($path): ?array {
+            clearstatcache(true, $path);
+            if (!is_file($path)) return null;
+            // A worker may still hold bytecode from a replaced cache file.
+            if (function_exists('opcache_invalidate')) opcache_invalidate($path, true);
+            $config = require $path;
+            return is_array($config) ? $config : null;
+        };
+        if (!$force && $isFresh($config = $read())) {
+            $this->controllerCache = $config;
+            return;
+        }
         if (!is_dir($directory) && !@mkdir($directory, 0777, true) && !is_dir($directory)) {
             throw new \RuntimeException('Unable to create cache directory ' . $directory);
         }
-
-        // Lock a stable sidecar file: the cache itself is atomically replaced.
         $lock = fopen($directory . 'controller.lock', 'c');
-        if ($lock === false) {
-            throw new \RuntimeException('Unable to open controller cache lock.');
-        }
-
+        if ($lock === false) throw new \RuntimeException('Unable to open controller cache lock.');
         try {
-            if (!flock($lock, LOCK_EX)) {
-                throw new \RuntimeException('Unable to lock controller cache.');
+            if (!flock($lock, LOCK_EX)) throw new \RuntimeException('Unable to lock controller cache.');
+            // Another request may have finished the expensive scan while we waited.
+            if (!$force && $isFresh($config = $read())) {
+                $this->controllerCache = $config;
+                return;
             }
-
             $config = $this->collectControllerCache();
+            $config['__mvc_cache'] = ['key' => $key, 'builtAt' => time()];
             $source = "<?php\n/**\n * @generated\n */\n\nreturn " . var_export($config, true) . ";\n";
-            $this->writeCacheFile($directory . 'controller.php', $source);
+            $this->writeCacheFile($path, $source);
             $this->controllerCache = $config;
-        }
-        finally {
+        } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
         }
@@ -145,7 +182,7 @@ class Dispatcher
             $class = '\\' . $this->namespace . '\\Controller\\' . $path . '\\Controller';
 
             $controllerConfig = [
-                'timestamp' => $_SERVER['REQUEST_TIME'],
+                'timestamp' => filemtime($file),
                 'access' => 'Private',
             ];
 
@@ -223,18 +260,8 @@ class Dispatcher
      */
     public function getControllerCache(\Frootbox\MVC\AbstractController $controller): array
     {
-        $path = $this->cachepath . 'system/controller.php';
-        $config = $this->controllerCache ?? (is_file($path) ? require $path : []);
-        $key = get_class($controller);
-        $controllerFile = $controller->getPath() . 'Controller.php';
-
-        if (!isset($config[$key]) || filemtime($controllerFile) > $config[$key]['timestamp']) {
-            // Never merge a partial or stale snapshot back into the shared cache.
-            $this->buildControllerCache();
-            $config = $this->controllerCache;
-        }
-
-        return $config[$key];
+        $this->loadControllerCache($controller);
+        return $this->controllerCache[get_class($controller)];
     }
 
     /**
@@ -304,7 +331,7 @@ class Dispatcher
         // Controller class miss
         if (!class_exists($controllerClass)) {
 
-            $this->buildControllerCache();
+            $this->loadControllerCache();
 
             // Check for custom routes
             $config = $this->controllerCache;
@@ -361,7 +388,7 @@ class Dispatcher
         // Check action
         if (!method_exists($controller, $action . 'Action')) {
 
-            $this->buildControllerCache();
+            $this->loadControllerCache();
 
             // Check for custom routes
             $config = $this->controllerCache;

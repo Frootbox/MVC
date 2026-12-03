@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-03
+
+### Fixed
+
+- Reuse the complete controller cache for custom and unknown routes instead of scanning all controllers on every request.
+- Recheck the cache after acquiring the rebuild lock, so concurrent cold requests share one build.
+- Expire routing snapshots after five minutes by default and support an explicit deployment cache version.
+- Refresh direct controller access metadata when its source timestamp changes; reject legacy snapshots once.
+
 ## [0.14.1] - 2026-12-03
 
 ### Fixed

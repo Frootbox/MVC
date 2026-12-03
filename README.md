@@ -62,3 +62,24 @@ Zero totals should be hidden by the application's menu template.
 
 The regression tests in `tests/MenuBadgeCounterTest.php` can be run with PHPUnit
 12 and a Composer autoloader containing this package.
+
+
+### Controller routing cache
+
+Custom and missing routes reuse `cachepath/system/controller.php`. A cold or expired
+snapshot is built under `controller.lock`, with a second freshness check after
+locking; concurrent requests reuse the resulting complete metadata. Cache writes
+remain atomic. Existing pre-0.14.2 snapshots are rebuilt once.
+
+Dispatcher options:
+
+- `controllerCacheTtl`: lifetime in seconds (default 300, minimum 1). Custom route
+  additions/removals are discovered at the next refresh without scanning every request.
+- `controllerCacheVersion`: deployment identifier (default empty). Change this on
+  deployment for immediate invalidation, including custom route changes. Applications
+  sharing one cache directory must use the same identifier within one deployment.
+
+Direct controller access metadata also checks the controller file timestamp. Explicit
+`buildControllerCache()` calls from subclasses still force a complete rebuild.
+Run `php tests/dispatcher-cache.php /path/to/vendor/autoload.php` for routing,
+metadata, expiry, version and concurrent cold-cache regressions (requires pcntl).
