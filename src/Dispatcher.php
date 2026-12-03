@@ -7,6 +7,8 @@ namespace Frootbox\MVC;
 
 class Dispatcher
 {
+    private ?array $controllerCache = null;
+
     /**
      * Atomically replace a cache file so readers never observe a partially
      * written PHP file.
@@ -31,6 +33,10 @@ class Dispatcher
 
             if (!rename($temporaryPath, $path)) {
                 throw new \RuntimeException('Unable to replace cache file ' . $path);
+            }
+
+            if (function_exists('opcache_invalidate')) {
+                opcache_invalidate($path, true);
             }
         }
         finally {
@@ -88,32 +94,53 @@ class Dispatcher
      */
     protected function buildControllerCache(): void
     {
-        function getDirContents($dir, &$results = array()) {
-            $files = scandir($dir);
-
-            foreach ($files as $key => $value) {
-
-                $path = realpath($dir . DIRECTORY_SEPARATOR . $value);
-
-                if (!is_dir($path)) {
-                    if ($value == 'Controller.php') {
-                        $results[] = $path;
-                    }
-                }
-                else if ($value != "." && $value != "..") {
-                    getDirContents($path, $results);
-                }
-            }
-
-            return $results;
+        $directory = $this->cachepath . 'system/';
+        if (!is_dir($directory) && !@mkdir($directory, 0777, true) && !is_dir($directory)) {
+            throw new \RuntimeException('Unable to create cache directory ' . $directory);
         }
 
-        $controllerFiles = getDirContents(CORE_DIR . 'src/Controller');
+        // Lock a stable sidecar file: the cache itself is atomically replaced.
+        $lock = fopen($directory . 'controller.lock', 'c');
+        if ($lock === false) {
+            throw new \RuntimeException('Unable to open controller cache lock.');
+        }
+
+        try {
+            if (!flock($lock, LOCK_EX)) {
+                throw new \RuntimeException('Unable to lock controller cache.');
+            }
+
+            $config = $this->collectControllerCache();
+            $source = "<?php\n/**\n * @generated\n */\n\nreturn " . var_export($config, true) . ";\n";
+            $this->writeCacheFile($directory . 'controller.php', $source);
+            $this->controllerCache = $config;
+        }
+        finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /** Build the same complete metadata for routing and access checks. */
+    private function collectControllerCache(): array
+    {
+        $controllerRoot = realpath(CORE_DIR . 'src/Controller');
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
+            $controllerRoot,
+            \FilesystemIterator::SKIP_DOTS,
+        ));
+        $controllerFiles = [];
+        foreach ($iterator as $file) {
+            if ($file->isFile() && $file->getFilename() === 'Controller.php') {
+                $controllerFiles[] = $file->getPathname();
+            }
+        }
+        sort($controllerFiles);
         $config = [];
 
         foreach ($controllerFiles as $file) {
 
-            $path = str_replace('/', '\\', substr(str_replace(CORE_DIR . 'src/Controller/', '', $file), 0, -15));
+            $path = str_replace('/', '\\', substr(substr($file, strlen($controllerRoot) + 1), 0, -15));
 
             $class = '\\' . $this->namespace . '\\Controller\\' . $path . '\\Controller';
 
@@ -123,7 +150,7 @@ class Dispatcher
             ];
 
             $reflectionClass = new \ReflectionClass($class);
-            $comment = $reflectionClass->getDocComment();
+            $comment = $reflectionClass->getDocComment() ?: '';
 
             if (preg_match('#@access (.*?)\n#is', $comment, $match)) {
 
@@ -142,7 +169,7 @@ class Dispatcher
                     continue;
                 }
 
-                $comment = $method->getDocComment();
+                $comment = $method->getDocComment() ?: '';
 
                 if (preg_match('#@access (.*?)\n#is', $comment, $match)) {
 
@@ -157,10 +184,10 @@ class Dispatcher
                         $controllerConfig['methods'][$method->getName()]['routes'] = [];
                     }
 
-                    // Check comment for original route note
-                    if (preg_match('#@original (.*?)\n#is', $comment, $originalRouteMatch)) {
-                        $originalRouteMatch = $originalRouteMatch[1];
-                    }
+                    // Keep the original route local to this action.
+                    $originalRoute = preg_match('#@original (.*?)\n#is', $comment, $originalRouteMatch)
+                        ? $originalRouteMatch[1]
+                        : null;
 
                     foreach ($matches[1] as $route) {
 
@@ -175,7 +202,7 @@ class Dispatcher
                         // Parse variables
                         preg_match_all('#\{([a-z]+)\}#i', $route, $match);
                         $xroute['variables'] = $match[1];
-                        $xroute['original'] = $originalRouteMatch ?? null;
+                        $xroute['original'] = $originalRoute;
 
                         $controllerConfig['methods'][$method->getName()]['routes'][] = $xroute;
                     }
@@ -187,18 +214,7 @@ class Dispatcher
             $config[$key] = $controllerConfig;
         }
 
-        // Prepare cache
-        $cacheFilePath = $this->cachepath . 'system/';
-        if (!file_exists($cacheFilePath)) {
-            $oldUmask = umask(0);
-            mkdir($cacheFilePath,0777, true);
-            umask($oldUmask);
-        }
-
-        // Write cache file
-        $source = "<?php\n/**\n * @generated\n */\n\nreturn " . var_export($config, true) . ";\n";
-        $path = $cacheFilePath . 'controller.php';
-        $this->writeCacheFile($path, $source);
+        return $config;
     }
 
     /**
@@ -208,66 +224,14 @@ class Dispatcher
     public function getControllerCache(\Frootbox\MVC\AbstractController $controller): array
     {
         $path = $this->cachepath . 'system/controller.php';
-
-        if (!file_exists($path)) {
-
-            if (!file_exists(dirname($path))) {
-                $oldumask = umask(0);
-                mkdir(dirname($path),0777, true);
-                umask($oldumask);
-            }
-
-            $this->writeCacheFile($path, '<?php return [];');
-        }
-
-        $config = require $path;
+        $config = $this->controllerCache ?? (is_file($path) ? require $path : []);
         $key = get_class($controller);
-
         $controllerFile = $controller->getPath() . 'Controller.php';
 
-        if (!isset($config[$key]) or filemtime($controllerFile) > $config[$key]['timestamp']) {
-
-            $controllerConfig = [
-                'timestamp' => $_SERVER['REQUEST_TIME'],
-                'access' => 'Private',
-            ];
-
-            $reflectionClass = new \ReflectionClass(get_class($controller));
-            $comment = $reflectionClass->getDocComment();
-
-            if (preg_match('#@access (.*?)\n#is', $comment, $match)) {
-
-                if ($match[1] == 'Public') {
-                    $controllerConfig['access'] = 'Public';
-                }
-            }
-
-            if (preg_match('#@userlevel (.*?)\n#is', $comment, $match)) {
-                $controllerConfig['userlevel'] = $match[1];
-            }
-
-            foreach ($reflectionClass->getMethods() as $method) {
-
-                // Skip all non-actions
-                if ($method->getName() == 'getMenuForAction' or substr($method->getName(), -6) != 'Action') {
-                    continue;
-                }
-
-                $comment = $method->getDocComment();
-
-                if (preg_match('#@access (.*?)\n#is', $comment, $match)) {
-
-                    if ($match[1] == 'Public') {
-                        $controllerConfig['methods'][$method->getName()]['access'] = 'Public';
-                    }
-                }
-            }
-
-            $config[$key] = $controllerConfig;
-
-            $source = "<?php\n/**\n * @generated\n */\n\nreturn " . var_export($config, true) . ";\n";
-
-            $this->writeCacheFile($path, $source);
+        if (!isset($config[$key]) || filemtime($controllerFile) > $config[$key]['timestamp']) {
+            // Never merge a partial or stale snapshot back into the shared cache.
+            $this->buildControllerCache();
+            $config = $this->controllerCache;
         }
 
         return $config[$key];
@@ -343,7 +307,7 @@ class Dispatcher
             $this->buildControllerCache();
 
             // Check for custom routes
-            $config = require $this->cachepath . 'system/controller.php';
+            $config = $this->controllerCache;
 
             $orgControllerClass = $controllerClass;
             $controllerClass = null;
@@ -400,7 +364,7 @@ class Dispatcher
             $this->buildControllerCache();
 
             // Check for custom routes
-            $config = require $this->cachepath . 'system/controller.php';
+            $config = $this->controllerCache;
 
             $orgControllerClass = $controllerClass;
             $controllerClass = null;

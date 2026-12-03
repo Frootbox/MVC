@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-03
+
+### Fixed
+
+- Keep freshly built routes in memory so concurrent cache replacement cannot break routing.
+- Rebuild complete controller metadata under a shared lock instead of overwriting routes with partial access metadata.
+- Invalidate OPcache after cache replacement and allow repeated cache rebuilds in one process.
+- Keep original-route annotations scoped to their action.
+
+## [0.14]
+
 ### Added
 
 - Added menu badge aggregation via `Menu::getBadge()`, `AbstractController::getMenuBadge()` and `Menu\BadgeCounter`, including nested menus, duplicate counters and cycle protection.
