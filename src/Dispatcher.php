@@ -102,7 +102,7 @@ class Dispatcher
     {
         $directory = $this->cachepath . 'system/';
         $path = $directory . 'controller.php';
-        $key = hash('sha256', 'mvc-controller-cache-v2|' . CORE_DIR . '|' . $this->namespace
+        $key = hash('sha256', 'mvc-controller-cache-v3|' . CORE_DIR . '|' . $this->namespace
             . '|' . (string) ($this->options['controllerCacheVersion'] ?? ''));
         $ttl = max(1, (int) ($this->options['controllerCacheTtl'] ?? 300));
         $isFresh = static function (?array $config) use ($key, $ttl, $controller): bool {
@@ -215,6 +215,14 @@ class Dispatcher
                     }
                 }
 
+                if (preg_match('~(?:^|/\*\*|\n\h*\*)\h*@methods\b([^\r\n*]*)~', $comment, $match)) {
+                    $methods = preg_split('/[\s,]+/', trim($match[1]), flags: PREG_SPLIT_NO_EMPTY);
+                    if (!$methods) {
+                        throw new \LogicException('Empty @methods on ' . $class . '::' . $method->getName());
+                    }
+                    $controllerConfig['methods'][$method->getName()]['httpMethods'] = array_values(array_unique($methods));
+                }
+
                 if (preg_match_all('#@route (.*?)\n#is', $comment, $matches)) {
 
                     if (!isset($controllerConfig['methods'][$method->getName()]['routes'])) {
@@ -262,6 +270,16 @@ class Dispatcher
     {
         $this->loadControllerCache($controller);
         return $this->controllerCache[get_class($controller)];
+    }
+
+    private function enforceHttpMethods(array $controllerCache, string $methodName): void
+    {
+        $allowed = $controllerCache['methods'][$methodName]['httpMethods'] ?? null;
+        if ($allowed !== null && !in_array($_SERVER['REQUEST_METHOD'] ?? '', $allowed, true)) {
+            http_response_code(405);
+            header('Allow: ' . implode(', ', $allowed));
+            exit;
+        }
     }
 
     /**
@@ -474,6 +492,8 @@ class Dispatcher
         // Check controller requirements
         $controllerCache = $this->getControllerCache($controller);
 
+        $this->enforceHttpMethods($controllerCache, $reflectionMethod->getName());
+
         if ($controllerCache['access'] == 'Private' or empty($controllerCache['methods'][$action . 'Action']['access']) or $controllerCache['methods'][$action . 'Action']['access'] != 'Public') {
 
             $session = $this->container->get(\Frootbox\MVC\Session::class);
@@ -497,6 +517,8 @@ class Dispatcher
                 $controller = new $controllerClass;
                 $controller->setContainer($this->container);
                 $controller->setAction($loginAction);
+                $loginMethod = new \ReflectionMethod($controller, $loginAction . 'Action');
+                $this->enforceHttpMethods($this->getControllerCache($controller), $loginMethod->getName());
 
                 // Hand over argument resolvers
                 $controller->setArgumentResolvers($this->argumentResolvers);

@@ -27,6 +27,15 @@ $dispatcher = new \Frootbox\MVC\Dispatcher(
 
 If `loginController` or `loginAction` is omitted or empty, the dispatcher retains its existing `Session/login` behavior. Requests accepting `application/json` are not dispatched to this target and still result in an access-denied exception.
 
+## HTTP methods per action
+
+Declare the allowed request methods in the action docblock, for example
+`/** @methods POST */` or `@methods GET, HEAD`. Write standard HTTP methods
+in uppercase. Both direct action URLs and custom routes use the declaration.
+A disallowed request ends before the action runs with HTTP 405 and an `Allow`
+header listing the declared methods. Actions without the annotation continue
+to accept all methods. Content negotiation through `Accept` is independent.
+
 ## Aggregated menu badges
 
 Controllers may return a `Frootbox\MVC\View\Menu` from `getMenuForAction()`.

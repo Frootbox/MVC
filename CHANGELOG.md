@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-09
+
+### Added
+
+- Restrict individual controller actions with `@methods`. The dispatcher responds with HTTP 405 and the allowed methods when a request uses a different method.
+
 ## [0.14.2] - 2026-12-03
 
 ### Fixed

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 $autoload = $argv[1] ?? dirname(__DIR__) . '/vendor/autoload.php';
 if (!isset($argv[2])) {
-    foreach (['metadata', 'route', 'action', 'warm-route', 'warm-action', 'missing', 'expiry', 'version', 'concurrent'] as $mode) {
+    foreach (['metadata', 'route', 'action', 'warm-route', 'warm-action', 'blocked-direct', 'blocked-route', 'missing', 'expiry', 'version', 'concurrent'] as $mode) {
         $process = proc_open([PHP_BINARY, __FILE__, $autoload, $mode], [STDIN, STDOUT, STDERR], $pipes);
         if (!is_resource($process) || proc_close($process) !== 0) { exit(1); }
     }
@@ -36,6 +36,7 @@ class Controller extends \Frootbox\MVC\AbstractController {
     /**
      * @access Public
      * @route link/{ObjectType}/{ObjectId}
+     * @methods POST, PUT
      * @original original-link
      */
     public function dispatchAction(): void {}
@@ -51,7 +52,7 @@ file_put_contents($root . 'src/Controller/Link/Controller.php', $fixture);
 require $root . 'src/Controller/Link/Controller.php';
 $_SERVER = array_merge($_SERVER, [
     'SCRIPT_NAME'=>'/index.php', 'REQUEST_URI'=>in_array($mode, ['action', 'warm-action'], true) ? '/Link/alias' : '/link/request/9710?report404=1',
-    'SERVER_NAME'=>'localhost', 'SERVER_PORT'=>80, 'REQUEST_TIME'=>time(),
+    'REQUEST_METHOD'=>'POST', 'SERVER_NAME'=>'localhost', 'SERVER_PORT'=>80, 'REQUEST_TIME'=>time(),
 ]);
 $_GET = [];
 class CacheTestDispatcher extends Frootbox\MVC\Dispatcher {
@@ -72,13 +73,30 @@ class CacheTestDispatcher extends Frootbox\MVC\Dispatcher {
         }
     }
 }
+$cleanup = static function () use ($root): void {
+    if (!is_dir($root)) return;
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($iterator as $file) { $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname()); }
+    rmdir($root);
+};
 try {
     $container = new DI\Container();
     $container->set(Frootbox\Config\Config::class, new Frootbox\Config\Config());
     $dispatcher = new CacheTestDispatcher($container, ['namespace'=>'CacheTest', 'cachepath'=>$root.'cache/']);
     $controller = new CacheTest\Controller\Link\Controller();
+    if (str_starts_with($mode, 'blocked-')) {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        if ($mode === 'blocked-direct') $_SERVER['REQUEST_URI'] = '/Link/DISPATCH';
+        register_shutdown_function($cleanup);
+        register_shutdown_function(static function (): void {
+            check(http_response_code() === 405, 'Disallowed request must end with 405');
+        });
+        $dispatcher->getControllerFromRequest();
+        throw new LogicException('Disallowed request reached the action');
+    }
     if ($mode === 'metadata') {
         $entry = $dispatcher->getControllerCache($controller);
+        check($entry['methods']['dispatchAction']['httpMethods'] === ['POST', 'PUT'], 'Cache allowed HTTP methods');
         check(isset($entry['methods']['dispatchAction']['routes']), 'Cold cache must include routes');
         check($entry['access'] === 'Public', 'Preserve controller access');
         check($entry['methods']['dispatchAction']['access'] === 'Public', 'Preserve action access');
@@ -157,7 +175,5 @@ try {
     }
     echo "Dispatcher cache: $mode passed.\n";
 } finally {
-    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
-    foreach ($iterator as $file) { $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname()); }
-    rmdir($root);
+    $cleanup();
 }
