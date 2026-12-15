@@ -221,7 +221,7 @@ class View
      * @throws \Twig\Error\RuntimeError
      * @throws \Twig\Error\SyntaxError
      */
-    public function render(string $viewFile, array $variables = null): string
+    public function render(string $viewFile, ?array $variables = null): string
     {
         $variables['view'] = $this;
 

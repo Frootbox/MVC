@@ -162,7 +162,7 @@ abstract class AbstractController
      * @param array|null $payload
      * @return string
      */
-    public function getActionUri(string $action, array $payload = null): string
+    public function getActionUri(string $action, ?array $payload = null): string
     {
         $segments = explode('\\', get_class($this));
         array_shift($segments);
@@ -199,7 +199,7 @@ abstract class AbstractController
      * @param array|null $payload
      * @return View\Uri
      */
-    public function getSubUri(string $controller, string $action = 'index', array $payload = null): View\Uri
+    public function getSubUri(string $controller, string $action = 'index', ?array $payload = null): View\Uri
     {
         $segments = explode('\\', get_class($this));
         array_shift($segments);
@@ -223,7 +223,7 @@ abstract class AbstractController
      * @param array|null $payload
      * @return string
      */
-    public function getUri(string $controller, string $action = 'index', array $payload = null): View\Uri
+    public function getUri(string $controller, string $action = 'index', ?array $payload = null): View\Uri
     {
         $uri = View\Uri::fromUrl(SERVER_PATH . $controller . '/' . $action);
 

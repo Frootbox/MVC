@@ -14,7 +14,7 @@
     "license": "GPL-3.0-or-later",
     "require": {
         "php": ">=8.3",
-        "php-di/php-di": "^6",
+        "php-di/php-di": "^6.4 || ^7.1",
         "frootbox/db":"^1",
         "frootbox/http":"^0",
         "frootbox/config":"^1",
